@@ -625,6 +625,19 @@ body.so-campo footer.bot, body.so-campo #backupAgora, body.so-campo #irPlanilha{
 .trava-nf.bloq{background:var(--tn-out);border-color:var(--out)} .trava-nf.bloq b{color:var(--out)}
 .trava-nf.livre{background:var(--tn-ok);border-color:var(--ok)} .trava-nf.livre b{color:var(--ok)}
 #movSalvar[disabled]{opacity:.35;cursor:not-allowed;filter:grayscale(.6)}
+/* v208 — assistente */
+.assist-msgs{display:flex;flex-direction:column;gap:10px;min-height:220px;max-height:58vh;overflow-y:auto}
+.assist-b{padding:10px 12px;border-radius:12px;max-width:88%;line-height:1.45;font-size:14px;white-space:pre-wrap}
+.assist-b.ia{background:var(--card2,rgba(127,127,127,.12));align-self:flex-start}
+.assist-b.eu{background:var(--brand);color:#fff;align-self:flex-end}
+.assist-b.erro{border:1px solid var(--zero);color:var(--zero);align-self:flex-start}
+.assist-acao{border:1px solid var(--line,#D9DEE5);border-left:4px solid var(--brand);border-radius:12px;padding:10px 12px;align-self:stretch;font-size:14px}
+.assist-acao b.t{display:block;margin-bottom:4px}
+.assist-acao .bts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.assist-acao.feita{opacity:.65;border-left-color:#1F7A4D}
+.assist-acao.cancelada{opacity:.5;border-left-color:#999}
+.assist-foot{display:flex;gap:8px;align-items:flex-end}
+.assist-foot textarea{flex:1;min-height:44px;resize:vertical}
 /* v203 — notas fiscais anexadas */
 .nf-anexos{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}
 .nf-anexos:empty{display:none}
@@ -846,6 +859,7 @@ body.comMenu{padding-left:250px}
         <button class="btn sm" id="irPlanilha" title="abre a planilha de backup no Google">Planilha</button>
       <button class="btn ghost sm" id="irDocs" style="display:none" title="abre no Google Drive a pasta com todas as requisições e comprovantes">Pasta de documentos</button>
         <button class="btn sm" id="irTV" title="tela cheia para TV/monitor, atualiza sozinha">Modo TV</button>
+        <button class="btn sm" id="btAssist" title="peça em palavras: entrada, saída, cadastro, contagem ou uma consulta">🤖 Assistente</button>
         <button class="btn ghost sm" id="ativarAvisos" style="display:none" title="receber neste celular os avisos de pedido de troca e saída de material">🔔 Ativar avisos</button>
         <button class="btn ghost sm" id="irSupabase" style="display:none" title="copia todos os dados da planilha para o Supabase (só o administrador sênior)">⇪ Levar para o Supabase</button> <button class="btn ghost sm" id="irRetorno" title="sobra de material e devolução de ferramentas de um serviço">↩ Retorno de serviço</button> <a class="btn ghost sm" id="irDocumentos" href="documentos.html" target="_blank" rel="noopener">📁 Documentos</a> <button class="btn sm" id="sair">Sair</button>
       </div>
@@ -1206,6 +1220,19 @@ body.comMenu{padding-left:250px}
 <div id="nfVisor" role="dialog" aria-modal="true" aria-label="Nota fiscal"><div class="nfv-caixa"><header><b id="nfvTitulo">Nota fiscal</b>
   <a class="btn ghost sm" id="nfvBaixar" download>Baixar</a><button class="btn ghost sm" id="nfvImprimir" type="button">Imprimir</button><button class="btn sm" id="nfvFechar" type="button">Fechar</button></header>
   <div class="nfv-corpo" id="nfvCorpo"></div></div></div>
+<div class="scrim" id="scrimAssist"><div class="sheet" style="max-width:640px">
+  <div class="sheet-head"><h2>🤖 Assistente do estoque</h2><button class="btn ghost sm" id="assistFechar" type="button">Fechar</button></div>
+  <div class="sheet-body" style="padding-bottom:6px">
+    <div id="assistMsgs" class="assist-msgs"><div class="assist-b ia">Olá! Peça do seu jeito. Exemplos:<br>
+      · <i>dá saída de 2 TV Box para o ônibus 424012, retirado pelo Robert</i><br>
+      · <i>entrada de 10 terminais RJ45 por transferência da sede</i><br>
+      · <i>cadastra 36 monitores AOC 18,5 na estante 3</i><br>
+      · <i>o que está abaixo do mínimo?</i><br>
+      Nada é gravado sem você tocar em <b>Confirmar</b>.</div></div>
+  </div>
+  <div class="sheet-foot assist-foot"><textarea id="assistTxt" rows="2" placeholder="escreva aqui o que você quer…"></textarea>
+    <button class="btn" id="assistEnviar" type="button" style="background:var(--brand);color:#fff;border-color:var(--brand)">Enviar</button></div>
+</div></div>
 <div class="scrim" id="scrimMov">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="movTitle">
     <div class="sheet-head">
@@ -8252,6 +8279,119 @@ async function nfEnviaPendentes(v){
 { const fechaOrig=closeMov; closeMov=function(){ if(nfPendentes.length&&!confirm('Há nota fiscal anexada que ainda não foi salva. Fechar mesmo assim?')) return; nfPendentes=[]; return fechaOrig.apply(this,arguments); };
   $('#movClose').onclick=closeMov; }
 { const salvaOrig=salvarMov; salvarMov=async function(){ const r=await salvaOrig.apply(this,arguments); if(r&&r.tipo==='entrada') await nfEnviaPendentes(r); else nfPintaFormulario(); return r; }; }
+
+/* =====================================================================
+   v208 — ASSISTENTE (Gemini, pela função assistente-estoque do Supabase)
+   A IA entende o pedido e devolve ações. Cada ação aparece num cartão;
+   no Confirmar, o sistema preenche o formulário de sempre e salva com as
+   regras de sempre (saldo, nota, liberação, perfil). Se faltar algo, o
+   formulário fica aberto para completar.
+   ===================================================================== */
+var assistHist=[];
+function assistBolha(txt,classe){ const d=document.createElement('div'); d.className='assist-b '+classe; d.textContent=txt; $('#assistMsgs').appendChild(d); $('#assistMsgs').scrollTop=1e9; return d; }
+function assistContexto(){
+  return { hoje:new Date().toLocaleDateString('pt-BR'),
+    usuario:{nome:sessao?sessao.nome:'',perfil:sessao?sessao.perfil:''},
+    pessoas:doTipo('requisitante').map(c=>c.nome),
+    materiais:mats.map(m=>({id:m.id,nome:m.nome,un:m.unidade,saldo:saldo(m.id),minimo:num(m.minimo),local:m.local||'',preco:num(m.preco)})) };
+}
+function assistDescreve(a){
+  const g=a.args||{}, m=g.material_id?mat(g.material_id):null, nm=m?m.nome:(g.material_id||'?');
+  const L=[];
+  if(a.nome==='dar_entrada'){ L.push('📥 Entrada'); L.push(nm+' · '+num(g.quantidade)+' '+((m&&m.unidade)||''));
+    L.push('Motivo: '+(MOTIVOS[g.motivo]||g.motivo||'—')); if(g.origem)L.push('De: '+g.origem); if(g.nf)L.push('NF '+g.nf); if(g.preco)L.push('Preço unit.: '+brl(num(g.preco))); }
+  else if(a.nome==='dar_saida'){ L.push('📤 Saída (fica aguardando liberação)');
+    (g.itens||[]).forEach(it=>{ const mm=mat(it.material_id); L.push((mm?mm.nome:it.material_id)+' · '+num(it.quantidade)+' '+((mm&&mm.unidade)||'')+(mm?' (saldo '+saldo(mm.id)+')':'')); });
+    if(g.destino)L.push('Destino: '+g.destino); if(g.retirado_por)L.push('Retirado por: '+g.retirado_por); if(g.os)L.push('OS '+g.os); }
+  else if(a.nome==='cadastrar_produto'){ L.push('🆕 Cadastrar produto'); L.push(String(g.nome||'').toUpperCase()+' · '+(g.unidade||'UN'));
+    if(g.natureza)L.push('Natureza: '+g.natureza); if(g.preco)L.push('Preço: '+brl(num(g.preco))); if(g.minimo)L.push('Mínimo: '+g.minimo);
+    if(g.localizacao)L.push('Local: '+g.localizacao); if(g.quantidade_inicial)L.push('Já existem: '+g.quantidade_inicial); }
+  else if(a.nome==='editar_produto'){ L.push('✏️ Alterar produto'); L.push(nm);
+    ['nome','unidade','natureza','minimo','preco','localizacao','observacao'].forEach(k=>{ if(g[k]!==undefined&&g[k]!=='') L.push(k+': '+(k==='preco'?brl(num(g[k])):g[k])); }); }
+  else if(a.nome==='ajustar_contagem'){ L.push('🔢 Contagem real'); L.push(nm+': de '+(m?saldo(m.id):'?')+' para '+num(g.quantidade_real)); }
+  else L.push('Ação desconhecida: '+a.nome);
+  return L;
+}
+function assistPreco(v){ return (v===undefined||v===null||v==='')?'':String(v).replace('.',','); }
+async function assistExecuta(a){
+  const g=a.args||{};
+  if(a.nome==='dar_entrada'){
+    const m=mat(g.material_id); if(!m){ toast('Produto não encontrado.'); return false; }
+    openMov('entrada',m.id);
+    entModo=(MOTIVOS_COM_NOTA.indexOf(g.motivo)>=0)?'com':'sem'; pintaComo();
+    const mot=$('#v_motivo'); if(mot){ mot.value=g.motivo||'outro'; if(!mot.value) mot.value='outro'; if(typeof pintaMotivo==='function') pintaMotivo(); }
+    $('#v_qtd').value=num(g.quantidade); if(g.origem)$('#v_origem').value=String(g.origem).toUpperCase(); if(g.nf)$('#v_nf').value=g.nf;
+    if(g.preco){ $('#v_preco').value=assistPreco(g.preco); mostraDinheiro($('#v_preco')); }
+    $('#v_justifica').value=g.justificativa||('Lançado pelo assistente'+(sessao?' · '+sessao.nome:''));
+    mostraSaldo();
+    const o=await salvarMov(); if(o){ closeMov(); return true; } return false;
+  }
+  if(a.nome==='dar_saida'){
+    const itens=(g.itens||[]).filter(it=>mat(it.material_id)); if(!itens.length){ toast('Produto não encontrado.'); return false; }
+    openMov('saida',itens[0].material_id);
+    $('#itens').innerHTML=''; itens.forEach(it=>$('#itens').appendChild(linhaItem(it.material_id,num(it.quantidade))));
+    if(g.destino)$('#v_destino').value=g.destino; if(g.os)$('#v_os').value=String(g.os).toUpperCase();
+    if(g.retirado_por) montaLista('v_retiradoSel','v_retirado','requisitante',g.retirado_por);
+    if(g.justificativa&&$('#v_justifica')) $('#v_justifica').value=g.justificativa;
+    const o=await salvarMov(); if(o){ closeMov(); return true; } return false;
+  }
+  if(a.nome==='cadastrar_produto'||a.nome==='editar_produto'||a.nome==='ajustar_contagem'){
+    const m=a.nome==='cadastrar_produto'?null:mat(g.material_id);
+    if(a.nome!=='cadastrar_produto'&&!m){ toast('Produto não encontrado.'); return false; }
+    openMat(m);
+    if(g.nome)$('#m_nome').value=String(g.nome).toUpperCase();
+    if(g.unidade){ const u=String(g.unidade).toUpperCase(), su=$('#m_unidade');
+      if(![...su.options].some(o=>o.value===u||o.text===u)){ const op=document.createElement('option'); op.text=u; su.appendChild(op); } su.value=u; }
+    if(g.natureza&&$('#m_natureza'))$('#m_natureza').value=g.natureza;
+    if(g.minimo!==undefined&&g.minimo!=='')$('#m_minimo').value=num(g.minimo);
+    if(g.preco){ $('#m_preco').value=assistPreco(g.preco); mostraDinheiro($('#m_preco')); }
+    if(g.localizacao) montaLocalProduto(String(g.localizacao).toUpperCase());
+    if(g.observacao&&$('#m_obs'))$('#m_obs').value=g.observacao;
+    if(a.nome==='cadastrar_produto'&&g.quantidade_inicial)$('#m_inicial').value=num(g.quantidade_inicial);
+    if(a.nome==='ajustar_contagem'){ const cA=$('#m_ajuste'); if(!cA||$('#boxAjuste').style.display==='none'){ toast('Seu perfil não permite ajustar contagem.'); closeMat(); return false; } cA.value=num(g.quantidade_real); }
+    const r=await salvarMat(); if(r){ if($('#scrimMat').classList.contains('on')) closeMat(); return true; } return false;
+  }
+  toast('Ação desconhecida.'); return false;
+}
+function assistCartao(a){
+  const d=document.createElement('div'); d.className='assist-acao';
+  const L=assistDescreve(a);
+  d.innerHTML='<b class="t">'+esc(L[0])+'</b>'+L.slice(1).map(x=>'<div>'+esc(x)+'</div>').join('')
+    +'<div class="bts"><button class="btn sm" data-ok style="background:var(--brand);color:#fff;border-color:var(--brand)">Confirmar</button><button class="btn ghost sm" data-nao>Cancelar</button></div>';
+  d.querySelector('[data-nao]').onclick=()=>{ d.classList.add('cancelada'); d.querySelector('.bts').innerHTML='<i>cancelado</i>'; };
+  d.querySelector('[data-ok]').onclick=async()=>{
+    const bts=d.querySelector('.bts'); bts.innerHTML='<i>executando…</i>';
+    $('#scrimAssist').classList.remove('on');
+    let ok=false; try{ ok=await assistExecuta(a); }catch(e){ toast('Não consegui: '+e.message); }
+    if(ok){ d.classList.add('feita'); bts.innerHTML='<i>✓ feito</i>'; registra('Assistente executou',L[0].replace(/^\S+\s/,''),L[1]||''); $('#scrimAssist').classList.add('on'); }
+    else { bts.innerHTML='<i>o formulário ficou aberto para você completar e salvar</i>'; }
+  };
+  $('#assistMsgs').appendChild(d); $('#assistMsgs').scrollTop=1e9;
+}
+async function assistEnviar(){
+  const t=$('#assistTxt'), msg=t.value.trim(); if(!msg) return;
+  t.value=''; assistBolha(msg,'eu');
+  const pensando=assistBolha('pensando…','ia');
+  const bt=$('#assistEnviar'); bt.disabled=true;
+  try{
+    const r=await fetch(SB_URL+'/functions/v1/assistente-estoque',{method:'POST',
+      headers:{'Content-Type':'application/json',apikey:SB_ANON,Authorization:'Bearer '+await sbTokenValido()},
+      body:JSON.stringify({mensagem:msg,historico:assistHist.slice(-10),contexto:assistContexto()})});
+    const d=await r.json().catch(()=>({}));
+    pensando.remove();
+    if(!r.ok||d.erro){ assistBolha(d.erro||('O assistente não respondeu (erro '+r.status+').'),'erro'); return; }
+    assistHist.push({papel:'eu',texto:msg});
+    if(d.texto){ assistBolha(d.texto,'ia'); assistHist.push({papel:'ia',texto:d.texto}); }
+    (d.acoes||[]).forEach(assistCartao);
+    if(!d.texto&&!(d.acoes||[]).length) assistBolha('Não entendi. Pode dizer de outro jeito?','ia');
+  }catch(e){ pensando.remove(); assistBolha('Sem conexão com o assistente: '+e.message,'erro'); }
+  finally{ bt.disabled=false; t.focus(); }
+}
+$('#btAssist').onclick=()=>{ if(!sbAuth){ toast('Entre no sistema para usar o assistente.'); return; } $('#scrimAssist').classList.add('on'); setTimeout(()=>$('#assistTxt').focus(),60); };
+$('#assistFechar').onclick=()=>$('#scrimAssist').classList.remove('on');
+$('#scrimAssist').addEventListener('click',e=>{ if(e.target===$('#scrimAssist')) $('#scrimAssist').classList.remove('on'); });
+$('#assistEnviar').onclick=assistEnviar;
+$('#assistTxt').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); assistEnviar(); } });
 </script>
 <script>
 /* =====================================================================
